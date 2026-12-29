@@ -4,33 +4,26 @@
 # File name: diy-part2.sh
 # Description: RTL9617C OpenWrt DIY script part 2（在 .config 加载之后运行，cwd = openwrt 根目录）
 #
-#   1) 时区 Asia/Shanghai (CST-8)
+#   1) 时区 Asia/Shanghai (CST-8) 及默认 LAN IP (192.168.2.1)
 #   2) 校验 files/www/iptv.m3u8 是否被带入（只校验，不生成）
-#
-# 本仓库原则：**除下面这两项，其余全部保持 ponwrt 上游默认**。
-#   - 不改默认 LAN 地址（上游 192.168.1.1）
-#   - 不改主机名（上游 OpenWrt）
-#   - 不改主题（ponwrt 用 ImmortalWrt 的 luci feeds，默认已是 argon）
-#   - 不加固件版本后缀（保持上游 DISTRIB_DESCRIPTION 原样）
-#
-# 想改其中任何一项时，在对应位置显式加回改写逻辑即可。
+#   3) 移除 frpc、zerotier 和 upnp 附加插件
 
 set -euo pipefail
 
 echo "=========================================="
-echo "默认值定制：时区 (diy-part2.sh)"
+echo "默认值定制：时区与 LAN IP (diy-part2.sh)"
 echo "=========================================="
 
 # ---------------------------------------------------------
-# 1. 修改 config_generate 的默认值（首次开机生成的 /etc/config/system）
-#   只动时区，LAN / 主机名等保持上游。
+# 1. 修改 config_generate 的默认值（首次开机生成的 /etc/config/system 与 network）
 # ---------------------------------------------------------
 CFG="package/base-files/files/bin/config_generate"
 
 if [ -f "$CFG" ]; then
   sed -i "s/option timezone.*/option timezone 'CST-8'/" "$CFG"
   sed -i "s/option zonename.*/option zonename 'Asia\/Shanghai'/" "$CFG"
-  echo "✅ config_generate 默认时区 -> CST-8 / Asia/Shanghai"
+  sed -i "s/192\.168\.1\.1/192.168.2.1/g" "$CFG"
+  echo "✅ config_generate 默认时区 -> CST-8 / Asia/Shanghai，默认 LAN IP -> 192.168.2.1"
 else
   echo "::warning::未找到 $CFG，跳过默认值修改"
 fi
@@ -40,7 +33,7 @@ fi
 #    workflow 在上一步已执行 `mv files openwrt/files`，OpenWrt 构建系统会把
 #    files/ 的内容原样覆盖进 rootfs。这里只做存在性与内容校验，出问题早报错。
 #    → 最终固件里的路径：/www/iptv.m3u8
-#    → 访问地址：http://192.168.1.1/iptv.m3u8
+#    → 访问地址：http://192.168.2
 # ---------------------------------------------------------
 IPTV="files/www/iptv.m3u8"
 
@@ -55,6 +48,25 @@ else
   echo "::warning::files/www/iptv.m3u8 不存在，固件将不含 IPTV 列表"
 fi
 
+# ---------------------------------------------------------
+# 3. 移除不需要的附加插件（frpc + zerotier + upnp）
+# ---------------------------------------------------------
+if [ -f ".config" ]; then
+  sed -i -E '/^CONFIG_PACKAGE_.*(frpc|zerotier|upnp|miniupnpd)/d' .config
+  cat >> .config <<EOF
+# CONFIG_PACKAGE_frpc is not set
+# CONFIG_PACKAGE_luci-app-frpc is not set
+# CONFIG_PACKAGE_zerotier is not set
+# CONFIG_PACKAGE_luci-app-zerotier is not set
+# CONFIG_PACKAGE_luci-app-upnp is not set
+# CONFIG_PACKAGE_miniupnpd is not set
+# CONFIG_PACKAGE_miniupnpd-iptables is not set
+# CONFIG_PACKAGE_miniupnpd-nftables is not set
+EOF
+  echo "✅ 已从 .config 移除 frpc、zerotier 和 upnp"
+fi
+
 echo "=========================================="
 echo "diy-part2.sh 完成"
 echo "=========================================="
+
